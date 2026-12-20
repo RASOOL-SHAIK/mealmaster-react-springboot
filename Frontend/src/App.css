@@ -1,0 +1,414 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@200;300;400;500;600;700;800;900&display=swap');
+
+* {
+    padding: 0;
+    margin: 0;
+    box-sizing: border-box;
+    font-family: 'Poppins', sans-serif;
+}
+
+body {
+    width: 100%;
+    background-color: #212529;
+    color: white;
+}
+
+/* Header heading */
+#heading {
+    margin-top: 76px;
+    padding: 20px 0 5px 0;
+}
+
+#app-title {
+    margin-bottom: 8px;
+}
+
+#app-title h1 {
+    font-size: 2.5rem;
+    font-weight: 700;
+    margin-bottom: 8px;
+    color: #fff;
+}
+
+#app-title .tagline {
+    font-size: 1.1rem;
+    color: #ddd;
+    margin-bottom: 4px;
+}
+
+#app-title .designer {
+    font-size: 0.9rem;
+    color: #aaa;
+    font-style: italic;
+    margin-bottom: 2px;
+}
+
+/* Search bar */
+#search-container {
+    position: relative;
+    margin: 8px auto 15px auto;
+    padding: 0 16px;
+}
+
+#my-search {
+    height: 50px;
+    border-radius: 8px 0 0 8px !important;
+    padding-left: 20px;
+    background: white !important;
+    color: #212529;
+    border: 2px solid #ddd;
+    border-right: none;
+    transition: all 0.3s ease;
+}
+
+#my-search:focus {
+    border-color: #ff3044;
+    box-shadow: 0 0 0 3px rgba(255, 48, 68, 0.2);
+    outline: none;
+}
+
+#search-button {
+    height: 50px;
+    border-radius: 0 8px 8px 0 !important;
+    background: #ff3044 !important;
+    border: 2px solid #ff3044 !important;
+    font-weight: 500;
+    transition: all 0.3s ease;
+    min-width: 120px;
+}
+
+#search-button:hover {
+    background: #e02b3a !important;
+    border-color: #e02b3a !important;
+}
+
+/* Subtitle */
+#heading-text {
+    margin: 15px 0;
+    padding: 8px 0;
+}
+
+#heading-text h5 {
+    color: #fff;
+}
+
+/* Meal card - using Bootstrap grid now */
+#card {
+    background-color: #dc3545;
+    padding: 0;
+    color: white;
+    box-shadow: rgba(0, 0, 0, 0.35) 0px 5px 15px;
+    border-radius: 12px;
+    overflow: hidden;
+    transition: transform 0.2s ease;
+    height: 100%;
+    width: 100%;
+}
+
+#card:hover {
+    transform: scale(1.02);
+}
+
+/* Add to Cart button states */
+.btn-add-cart {
+    transition: all 0.3s ease;
+}
+
+.btn-add-cart.added {
+    background-color: #28a745 !important;
+    border-color: #28a745 !important;
+    color: #fff !important;
+    cursor: default;
+}
+
+.btn-add-cart.added:hover {
+    background-color: #28a745 !important;
+    border-color: #28a745 !important;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    #app-title h1 {
+        font-size: 2rem;
+    }
+    #app-title .tagline {
+        font-size: 1rem;
+    }
+    #search-container {
+        width: 100%;
+        padding: 0 8px;
+    }
+}
+
+@media (max-width: 576px) {
+    #search-button {
+        min-width: 80px !important;
+        font-size: 0.85rem !important;
+    }
+}
+
+/* Add these to your existing App.css */
+
+/* ===== MEAL CARD GRID ===== */
+#main {
+    padding: 0 8px;
+}
+
+/* ===== CARD IMAGE CONTAINER ===== */
+.card-img-top {
+    border-radius: 8px !important;
+}
+
+/* ===== CARD BODY ===== */
+.card-body {
+    padding: 12px !important;
+}
+
+/* ===== RESPONSIVE ADJUSTMENTS ===== */
+@media (max-width: 576px) {
+    .col-12 {
+        padding-left: 4px;
+        padding-right: 4px;
+    }
+    
+    #card {
+        border-radius: 8px;
+    }
+    
+    .card-img-top {
+        height: 140px !important;
+    }
+}
+
+@media (min-width: 577px) and (max-width: 768px) {
+    .card-img-top {
+        height: 160px !important;
+    }
+}
+
+@media (min-width: 769px) {
+    .card-img-top {
+        height: 180px !important;
+    }
+}
+
+/* ===== GAP BETWEEN CARDS ===== */
+.g-4 {
+    --bs-gutter-y: 1.5rem;
+    --bs-gutter-x: 1.5rem;
+}
+
+/* Add these to your existing App.css */
+
+/* ===== WIDER CONTAINER ===== */
+#main {
+    padding: 0 16px;
+    max-width: 1400px;
+    margin: 0 auto;
+}
+
+/* ===== CARD IMAGE ===== */
+.card-img-top {
+    border-radius: 12px !important;
+    display: block;
+}
+
+/* ===== CARD BODY ===== */
+.card-body {
+    padding: 16px 16px 20px 16px !important;
+}
+
+/* ===== RESPONSIVE CARD SIZING ===== */
+@media (max-width: 576px) {
+    .col-12 {
+        padding-left: 8px;
+        padding-right: 8px;
+    }
+    
+    #card {
+        min-height: 320px !important;
+    }
+    
+    .card-img-top {
+        height: 160px !important;
+    }
+}
+
+@media (min-width: 577px) and (max-width: 768px) {
+    #card {
+        min-height: 350px !important;
+    }
+    
+    .card-img-top {
+        height: 180px !important;
+    }
+}
+
+@media (min-width: 769px) and (max-width: 992px) {
+    #card {
+        min-height: 370px !important;
+    }
+    
+    .card-img-top {
+        height: 190px !important;
+    }
+}
+
+@media (min-width: 993px) {
+    #card {
+        min-height: 400px !important;
+    }
+    
+    .card-img-top {
+        height: 210px !important;
+    }
+}
+
+/* ===== GAP BETWEEN CARDS ===== */
+.g-4 {
+    --bs-gutter-y: 1.8rem;
+    --bs-gutter-x: 1.8rem;
+}
+
+@media (max-width: 576px) {
+    .g-4 {
+        --bs-gutter-y: 1.2rem;
+        --bs-gutter-x: 0.8rem;
+    }
+}
+
+/* Add these to your App.css */
+
+/* ===== TALL CARDS ===== */
+#card {
+    min-height: 420px;
+    border-radius: 14px;
+}
+
+.card-img-top {
+    height: 260px !important;
+    border-radius: 10px !important;
+    object-fit: cover;
+}
+
+/* ===== RESPONSIVE CARD SIZING ===== */
+@media (max-width: 576px) {
+    #card {
+        min-height: 320px !important;
+    }
+    
+    .card-img-top {
+        height: 180px !important;
+    }
+    
+    .col-6 {
+        padding-left: 6px !important;
+        padding-right: 6px !important;
+    }
+}
+
+@media (min-width: 577px) and (max-width: 768px) {
+    #card {
+        min-height: 360px !important;
+    }
+    
+    .card-img-top {
+        height: 200px !important;
+    }
+}
+
+@media (min-width: 769px) and (max-width: 992px) {
+    #card {
+        min-height: 390px !important;
+    }
+    
+    .card-img-top {
+        height: 230px !important;
+    }
+}
+
+@media (min-width: 993px) {
+    #card {
+        min-height: 440px !important;
+    }
+    
+    .card-img-top {
+        height: 280px !important;
+    }
+}
+
+/* ===== GRID GAP ===== */
+.g-4 {
+    --bs-gutter-y: 1.5rem;
+    --bs-gutter-x: 1.5rem;
+}
+
+@media (max-width: 576px) {
+    .g-4 {
+        --bs-gutter-y: 1rem;
+        --bs-gutter-x: 0.5rem;
+    }
+}
+
+/* Add these to your App.css */
+
+/* ===== MEAL CARD - LESS ROUNDED ===== */
+#card {
+    border-radius: 8px !important;  /* Changed from 14px to 8px */
+    min-height: 420px;
+    overflow: hidden;
+}
+
+.card-img-top {
+    border-radius: 6px !important;  /* Changed from 10px to 6px */
+    height: 260px !important;
+    object-fit: cover;
+}
+
+/* ===== BUTTONS - LESS ROUNDED ===== */
+.btn {
+    border-radius: 6px !important;
+}
+
+/* ===== RESPONSIVE ===== */
+@media (max-width: 576px) {
+    #card {
+        min-height: 320px !important;
+        border-radius: 6px !important;
+    }
+    
+    .card-img-top {
+        height: 180px !important;
+        border-radius: 4px !important;
+    }
+}
+
+@media (min-width: 577px) and (max-width: 768px) {
+    #card {
+        min-height: 360px !important;
+    }
+    
+    .card-img-top {
+        height: 200px !important;
+    }
+}
+
+@media (min-width: 769px) and (max-width: 992px) {
+    #card {
+        min-height: 390px !important;
+    }
+    
+    .card-img-top {
+        height: 230px !important;
+    }
+}
+
+@media (min-width: 993px) {
+    #card {
+        min-height: 440px !important;
+    }
+    
+    .card-img-top {
+        height: 280px !important;
+    }
+}

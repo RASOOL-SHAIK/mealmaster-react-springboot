@@ -1,0 +1,242 @@
+/* ========== BOOTSTRAP & FONT AWESOME ========== */
+@import url('https://cdn.jsdelivr.net/npm/bootstrap@5.2.0-beta1/dist/css/bootstrap.min.css');
+@import url('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css');
+
+/* ========== POPPINS FONT ========== */
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@200;300;400;500;600;700;800;900&display=swap');
+
+/* ========== GLOBAL RESET ========== */
+* {
+  padding: 0;
+  margin: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Poppins', sans-serif;
+  background-color: #212529;
+  color: white;
+  width: 100%;
+  overflow-x: hidden;
+}
+
+/* ========== HIDE SCROLLBARS ========== */
+::-webkit-scrollbar {
+  width: 0px;
+  height: 0px;
+  background: transparent;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+* {
+  scrollbar-width: none;
+}
+
+/* ========== HEADER ========== */
+#heading {
+  margin-top: 76px;
+  padding: 20px 0 5px 0;
+}
+
+#app-title {
+  margin-bottom: 8px;
+}
+
+#app-title h1 {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+  color: #fff;
+}
+
+#app-title .tagline {
+  font-size: 1.1rem;
+  color: #ddd;
+  margin-bottom: 4px;
+}
+
+#app-title .designer {
+  font-size: 0.9rem;
+  color: #aaa;
+  font-style: italic;
+  margin-bottom: 2px;
+}
+
+/* ========== SEARCH BAR ========== */
+#search-container {
+  position: relative;
+  margin: 8px auto 15px auto;
+  padding: 0 16px;
+}
+
+#my-search {
+  height: 50px;
+  border-radius: 8px 0 0 8px !important;
+  padding-left: 20px;
+  background: white !important;
+  color: #212529;
+  border: 2px solid #ddd;
+  border-right: none;
+  transition: all 0.3s ease;
+}
+
+#my-search:focus {
+  border-color: #ff3044;
+  box-shadow: 0 0 0 3px rgba(255, 48, 68, 0.2);
+  outline: none;
+}
+
+#search-button {
+  height: 50px;
+  border-radius: 0 8px 8px 0 !important;
+  background: #ff3044 !important;
+  border: 2px solid #ff3044 !important;
+  font-weight: 500;
+  transition: all 0.3s ease;
+  min-width: 120px;
+}
+
+#search-button:hover {
+  background: #e02b3a !important;
+  border-color: #e02b3a !important;
+}
+
+/* ========== SUBTITLE ========== */
+#heading-text {
+  margin: 15px 0;
+  padding: 8px 0;
+}
+
+#heading-text h5 {
+  color: #fff;
+  font-weight: 500;
+  letter-spacing: 1px;
+}
+
+/* ========== MEAL CARD ========== */
+#card {
+  background-color: #dc3545;
+  color: white;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: rgba(0, 0, 0, 0.35) 0px 5px 15px;
+  transition: transform 0.2s ease;
+  border: none !important;
+  width: 100%;
+}
+
+#card:hover {
+  transform: scale(1.02);
+}
+
+.card-img-top {
+  border-radius: 8px !important;
+  display: block;
+}
+
+/* ========== RESPONSIVE ========== */
+@media (max-width: 768px) {
+  #app-title h1 {
+    font-size: 2rem;
+  }
+  #app-title .tagline {
+    font-size: 1rem;
+  }
+  #search-container {
+    width: 100%;
+    padding: 0 8px;
+  }
+}
+
+@media (max-width: 576px) {
+  #app-title h1 {
+    font-size: 1.6rem;
+  }
+  #search-button {
+    min-width: 80px !important;
+    font-size: 0.85rem !important;
+  }
+  #my-search {
+    font-size: 0.9rem !important;
+  }
+}
+
+/* Add to your index.css after the existing styles */
+
+/* ===== WIDER CONTAINER ===== */
+.container {
+    max-width: 1400px !important;
+}
+
+@media (max-width: 576px) {
+    .container {
+        padding-left: 8px !important;
+        padding-right: 8px !important;
+    }
+}
+
+/* ===== MEAL CARD MIN HEIGHT ===== */
+#card {
+    min-height: 380px;
+}
+
+@media (max-width: 576px) {
+    #card {
+        min-height: 320px !important;
+    }
+}
+
+/* Add this to your existing index.css */
+
+/* ===== CART FADE IN ANIMATION ===== */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ===== FULL-SCREEN CART ===== */
+.cart-overlay {
+  animation: fadeIn 0.3s ease;
+}
+
+/* Add this to your existing index.css */
+
+/* ===== FADE IN ANIMATION ===== */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+/* ===== FLOATING CART BAR ===== */
+.floating-cart-bar {
+  animation: fadeIn 0.4s ease;
+}
+
+/* ===== WISHLIST HEART ===== */
+.wishlist-heart {
+  transition: color 0.2s ease;
+}
+
+.wishlist-heart.liked {
+  color: #000000;
+}
+
+.wishlist-heart.unliked {
+  color: #ffffff;
+}
