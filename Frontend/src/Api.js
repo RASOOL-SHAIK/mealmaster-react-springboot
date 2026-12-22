@@ -1,4 +1,4 @@
-const API_BASE_URL = 'http://localhost:8080/api/payments';
+const API_BASE_URL = `${import.meta.env.VITE_API_BASE_URL}/api/payments`;
 
 export const createOrder = async (amount, currency = 'INR') => {
   const response = await fetch(`${API_BASE_URL}/create-order?amount=${amount}&currency=${currency}`, {
