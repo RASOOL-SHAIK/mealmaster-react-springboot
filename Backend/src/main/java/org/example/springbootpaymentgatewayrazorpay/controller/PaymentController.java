@@ -18,9 +18,10 @@ import java.util.Map;
 @RequestMapping("/api/payments")
 @CrossOrigin(origins = {
     "https://mealmaster-react-springboot.vercel.app",
+    "https://mealmaster-react-springboot-production.up.railway.app",
     "http://localhost:5173",
     "http://127.0.0.1:5500"
-})  
+})
 public class PaymentController {
 
     private final RazorpayService razorpayService;
