@@ -45,7 +45,7 @@ A full-stack food ordering web application built with **React**, **Spring Boot**
 
 - **Frontend (Live Demo):** https://mealmaster-react-springboot.vercel.app
 - **Backend API:** https://mealmaster-react-springboot-production.up.railway.app
-- **GitHub Repository:** https://github.com/<your-username>/<your-repo-name>
+- **GitHub Repository:** https://github.com/RASOOL-SHAIK/mealmaster-react-springboot
 
 ---
 
@@ -61,7 +61,7 @@ A full-stack food ordering web application built with **React**, **Spring Boot**
 
 ## ⚙️ Local Setup
 
-### 1. Clone the repository
+### 1. Clone and enter the repository
 ```bash
-git clone [https://github.com/](https://github.com/)<your-username>/<your-repo-name>.git
-cd <your-repo-name>
+git clone [https://github.com/RASOOL-SHAIK/mealmaster-react-springboot.git](https://github.com/RASOOL-SHAIK/mealmaster-react-springboot.git)
+cd mealmaster-react-springboot
