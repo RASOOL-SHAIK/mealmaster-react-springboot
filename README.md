@@ -1,4 +1,4 @@
-# 🍽️ MealMaster — Full-Stack Food Ordering App Integrated with Razorpay Payment Gateway
+# 🍽️ MealMaster — Full-Stack Food Ordering App with Razorpay Payment Gateway
 
 A full-stack food ordering web application built with **React**, **Spring Boot**, **MySQL**, and **Razorpay** payment gateway integration. Browse meals, manage your cart, and complete secure end-to-end payments in real time.
 
@@ -14,12 +14,11 @@ A full-stack food ordering web application built with **React**, **Spring Boot**
 
 | Home & Meal Catalog | Cart & Checkout |
 | :---: | :---: |
-| ![Home Page](<img width="1917" height="902" alt="image" src="https://github.com/user-attachments/assets/55707c3f-d8b2-4702-a1b5-d4783b8010f7" />) | ![Cart Page](<img width="1902" height="900" alt="image" src="https://github.com/user-attachments/assets/d6ba3522-5a2b-4fce-b0ef-ed2d0a83ffa6" />) |
+| ![Home Page](https://github.com/user-attachments/assets/55707c3f-d8b2-4702-a1b5-d4783b8010f7) | ![Cart Page](https://github.com/user-attachments/assets/d6ba3522-5a2b-4fce-b0ef-ed2d0a83ffa6) |
 
 | Razorpay Checkout (Test Mode) | Payment Success |
 | :---: | :---: |
-| ![Razorpay Checkout](<img width="1237" height="721" alt="image" src="https://github.com/user-attachments/assets/c6cf39c8-367c-4b8f-a59a-7a86e73bea87" />) | ![Payment Success](<img width="1235" height="712"alt="image" src="https://github.com/user-attachments/assets/9896ab7d-6bfa-4567-9272-e51c1d8d80e2" />
-) |
+| ![Razorpay Checkout](https://github.com/user-attachments/assets/c6cf39c8-367c-4b8f-a59a-7a86e73bea87) | ![Payment Success](https://github.com/user-attachments/assets/9896ab7d-6bfa-4567-9272-e51c1d8d80e2) |
 
 ---
 
