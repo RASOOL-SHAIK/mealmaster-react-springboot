@@ -1,34 +1,110 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 const RAZORPAY_KEY = import.meta.env.VITE_RAZORPAY_KEY_ID;
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 
-function Cart({ open, cart, total, onClose, removeFromCart, onPaymentSuccess }) {
-  const [loading, setLoading] = useState(false);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  if (!open) return null;
+async function createOrderWithWakeup(payload, onStatus, shouldCancel) {
+  const MAX_WAIT_MS = 75000;
+  const RETRY_DELAY_MS = 3000;
+  const FETCH_TIMEOUT_MS = 12000;
+  const startTime = Date.now();
 
-  const handlePayment = async () => {
-    if (cart.length === 0) { alert('Your cart is empty!'); return; }
-    setLoading(true);
+  const updateMessage = () => {
+    const elapsedSec = Math.floor((Date.now() - startTime) / 1000);
+    if (elapsedSec >= 15) {
+      onStatus(`Still waking up server (${elapsedSec}s)... almost ready!`);
+    } else if (elapsedSec >= 6) {
+      onStatus(`Server is waking up (${elapsedSec}s)... takes ~40–50s on first load`);
+    } else {
+      onStatus('Creating order...');
+    }
+  };
+
+  while (Date.now() - startTime < MAX_WAIT_MS) {
+    if (shouldCancel()) throw new Error('CANCELLED');
+    updateMessage();
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
 
     try {
       const response = await fetch(`${API_BASE_URL}/api/payments/order`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          amount: total,
-          currency: 'INR',
-          items: cart.map(item => ({ mealId: item.id, mealName: item.name, mealThumb: item.image, quantity: 1, price: item.price })),
-        }),
+        body: JSON.stringify(payload),
+        signal: controller.signal,
       });
+      clearTimeout(timer);
 
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || 'Order creation failed');
+      if ([502, 503, 504].includes(response.status)) {
+        await sleep(RETRY_DELAY_MS);
+        continue;
       }
 
-      const orderData = await response.json();
+      const rawText = await response.text();
+      let parsed = null;
+      try { parsed = rawText ? JSON.parse(rawText) : null; } catch { parsed = null; }
+
+      if (!response.ok) {
+        throw new Error(parsed?.error || rawText || `Order creation failed (${response.status})`);
+      }
+      return parsed;
+    } catch (err) {
+      clearTimeout(timer);
+      if (err?.message === 'CANCELLED') throw err;
+      const msg = err?.message || '';
+      const isRetryable =
+        err?.name === 'AbortError' ||
+        msg.includes('Failed to fetch') ||
+        msg.includes('NetworkError') ||
+        msg.includes('Load failed');
+      if (!isRetryable) throw err;
+      await sleep(RETRY_DELAY_MS);
+    }
+  }
+  throw new Error('Server took longer than 75 seconds to wake up. Please tap again.');
+}
+
+function Cart({ open, cart, total, onClose, removeFromCart, onPaymentSuccess }) {
+  const [loading, setLoading] = useState(false);
+  const [statusText, setStatusText] = useState('');
+  const cancelRef = useRef(false);
+
+  if (!open) return null;
+
+  const clearState = () => {
+    cancelRef.current = true;
+    setLoading(false);
+    setStatusText('');
+  };
+
+  const handlePayment = async () => {
+    if (cart.length === 0) { alert('Your cart is empty!'); return; }
+    cancelRef.current = false;
+    setLoading(true);
+    setStatusText('Creating order...');
+
+    try {
+      const payload = {
+        amount: total,
+        currency: 'INR',
+        items: cart.map(item => ({
+          mealId: item.id,
+          mealName: item.name,
+          mealThumb: item.image,
+          quantity: 1,
+          price: item.price,
+        })),
+      };
+
+      const orderData = await createOrderWithWakeup(
+        payload,
+        setStatusText,
+        () => cancelRef.current
+      );
+
       const script = document.createElement('script');
       script.src = 'https://checkout.razorpay.com/v1/checkout.js';
 
@@ -44,9 +120,10 @@ function Cart({ open, cart, total, onClose, removeFromCart, onPaymentSuccess }) 
           method: { upi: true, card: true, netbanking: true, wallet: true, paylater: true },
           prefill: { name: "John Doe", email: "john@example.com", contact: "9999999999" },
           theme: { color: "#ff3044" },
-          
+
           handler: async function (response) {
             try {
+              setStatusText('Verifying payment...');
               const verifyRes = await fetch(`${API_BASE_URL}/api/payments/verify`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -73,30 +150,31 @@ function Cart({ open, cart, total, onClose, removeFromCart, onPaymentSuccess }) 
               }
             } catch (err) {
               alert('❌ Could not verify payment.');
+            } finally {
+              setLoading(false);
+              setStatusText('');
             }
           },
-          
-          // ✅ UPDATED: Tell backend to mark as FAILED if user closes the popup
-          modal: { 
-            ondismiss: async function() { 
-              setLoading(false); 
-              alert('❌ Payment was cancelled.'); 
-              
+
+          modal: {
+            ondismiss: async function () {
+              clearState();
+              alert('❌ Payment was cancelled.');
+
               await fetch(`${API_BASE_URL}/api/payments/order/fail`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ razorpayOrderId: orderData.id }),
               });
-            } 
+            }
           }
         };
-        
+
         const rzp = new Razorpay(options);
-        
-        // ✅ UPDATED: Tell backend to mark as FAILED if bank declines the card
+
         rzp.on('payment.failed', async function (response) {
           alert(`❌ Payment Failed: ${response.error.description}`);
-          setLoading(false);
+          clearState();
 
           await fetch(`${API_BASE_URL}/api/payments/order/fail`, {
             method: 'POST',
@@ -105,23 +183,26 @@ function Cart({ open, cart, total, onClose, removeFromCart, onPaymentSuccess }) 
           });
         });
 
+        setStatusText('');
         rzp.open();
         setLoading(false);
       };
-      
+
       document.body.appendChild(script);
     } catch (error) {
-      alert('❌ Failed to initiate payment: ' + error.message);
-      setLoading(false);
+      if (error.message !== 'CANCELLED') {
+        alert('❌ Failed to initiate payment: ' + error.message);
+      }
+      clearState();
     }
   };
 
   return (
-    <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0, 0, 0, 0.85)', backdropFilter: 'blur(8px)', zIndex: 9999, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px' }} onClick={onClose}>
+    <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0, 0, 0, 0.85)', backdropFilter: 'blur(8px)', zIndex: 9999, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px' }} onClick={() => { clearState(); onClose(); }}>
       <div style={{ backgroundColor: '#212529', maxWidth: '600px', width: '100%', maxHeight: '90vh', borderRadius: '16px', padding: '32px', boxShadow: '0 20px 60px rgba(0,0,0,0.8)', display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
           <h2 style={{ color: 'white', margin: 0, fontSize: '1.5rem', fontWeight: 700 }}>🛒 Your Cart</h2>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'white', fontSize: '1.5rem', cursor: 'pointer' }}>✕</button>
+          <button onClick={() => { clearState(); onClose(); }} style={{ background: 'none', border: 'none', color: 'white', fontSize: '1.5rem', cursor: 'pointer' }}>✕</button>
         </div>
 
         <hr style={{ borderColor: 'rgba(255,255,255,0.1)', margin: '0 0 16px 0' }} />
@@ -151,7 +232,7 @@ function Cart({ open, cart, total, onClose, removeFromCart, onPaymentSuccess }) 
                 <span style={{ color: 'white', fontSize: '1.25rem', fontWeight: 700 }}>₹{total}</span>
               </div>
               <button onClick={handlePayment} disabled={loading || cart.length === 0} style={{ width: '100%', padding: '14px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '10px', fontSize: '1rem', fontWeight: 600, cursor: loading || cart.length === 0 ? 'default' : 'pointer', opacity: loading || cart.length === 0 ? 0.6 : 1 }}>
-                {loading ? '⏳ Processing...' : '🔒 Proceed to Checkout'}
+                {loading ? `⏳ ${statusText || 'Processing...'}` : '🔒 Proceed to Checkout'}
               </button>
             </div>
           </>
