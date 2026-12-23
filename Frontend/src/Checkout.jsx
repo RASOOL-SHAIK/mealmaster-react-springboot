@@ -1,114 +1,192 @@
 import React, { useState } from 'react';
 import {
-  Box, Typography, IconButton, Divider, Button, List, ListItem, ListItemAvatar, Avatar, ListItemText, CircularProgress,
+  Box, Typography, IconButton, Divider, Button, List, ListItem, ListItemAvatar, Avatar, CircularProgress,
 } from '@mui/material';
 import { Close } from '@mui/icons-material';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 const RAZORPAY_KEY = import.meta.env.VITE_RAZORPAY_KEY_ID;
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function loadRazorpayScript() {
+  return new Promise((resolve, reject) => {
+    if (window.Razorpay) {
+      resolve(true);
+      return;
+    }
+
+    const existing = document.querySelector(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+    );
+    if (existing) {
+      existing.addEventListener('load', () => resolve(true), { once: true });
+      existing.addEventListener('error', () => reject(new Error('Failed to load Razorpay SDK')), { once: true });
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => reject(new Error('Failed to load Razorpay SDK'));
+    document.body.appendChild(script);
+  });
+}
+
+async function createOrderWithRetry(payload, onStatus, maxAttempts = 3) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      if (attempt > 1) {
+        onStatus(`Waking up server... retry ${attempt}/${maxAttempts}`);
+      }
+
+      const response = await fetch(`${API_BASE_URL}/api/payments/order`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      if ([502, 503, 504].includes(response.status) && attempt < maxAttempts) {
+        await sleep(5000);
+        continue;
+      }
+
+      const rawText = await response.text();
+      let parsed = null;
+      try {
+        parsed = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        parsed = null;
+      }
+
+      if (!response.ok) {
+        throw new Error(parsed?.error || rawText || `Order creation failed (${response.status})`);
+      }
+
+      return parsed;
+    } catch (err) {
+      if (attempt === maxAttempts) {
+        throw new Error(
+          'Backend is still starting up (cold start). Please wait a few seconds and try again.'
+        );
+      }
+      onStatus(`Server starting... retrying in 5s (${attempt}/${maxAttempts})`);
+      await sleep(5000);
+    }
+  }
+}
+
 function Checkout({ open, cart, total, onClose, onSuccess }) {
   const [loading, setLoading] = useState(false);
+  const [statusText, setStatusText] = useState('');
 
   if (!open) return null;
 
   const handlePayment = async () => {
+    if (loading) return;
     setLoading(true);
+    setStatusText('Creating order...');
 
     try {
-      // ✅ CHANGED: URL is now /order
-      const response = await fetch(`${API_BASE_URL}/api/payments/order`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' }, // Added headers
-        body: JSON.stringify({ // Added body
-          amount: total,
-          currency: 'INR',
-          items: cart.map(item => ({ mealId: item.id, mealName: item.name, mealThumb: item.image, quantity: 1, price: item.price })),
-        }),
-      });
-      
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || 'Order creation failed');
-      }
-      
-      const orderData = await response.json(); // Clean JSON parsing
-
-      const script = document.createElement('script');
-      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-      
-      script.onload = () => {
-        const options = {
-          key: RAZORPAY_KEY,
-          amount: orderData.amount,
-          currency: orderData.currency,
-          name: "MealMaster",
-          description: `Payment for ${cart.length} item(s)`,
-          order_id: orderData.id,
-          locale: "en",
-          method: { upi: true, card: true, netbanking: true, wallet: true, paylater: true },
-          prefill: { name: "John Doe", email: "john@example.com", contact: "9999999999" },
-          theme: { color: "#ff3044" },
-          
-          // ✅ FIXED: Added verification logic here!
-          handler: async function (response) {
-            try {
-              const verifyRes = await fetch(`${API_BASE_URL}/api/payments/verify`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  razorpayOrderId: response.razorpay_order_id,
-                  razorpayPaymentId: response.razorpay_payment_id,
-                  razorpaySignature: response.razorpay_signature,
-                }),
-              });
-
-              const data = await verifyRes.json();
-              if (data.success) {
-                onSuccess({
-                  paymentId: response.razorpay_payment_id,
-                  orderId: response.razorpay_order_id,
-                  signature: response.razorpay_signature,
-                  status: data.status,
-                  amount: data.amount,
-                  method: data.method,
-                  timestamp: data.timestamp
-                });
-              } else {
-                alert('❌ Payment verification failed: ' + (data.error || 'Unknown error'));
-                setLoading(false);
-              }
-            } catch (err) {
-              alert('❌ Could not verify payment.');
-              setLoading(false);
-            }
-          },
-          
-          modal: { ondismiss: function() { setLoading(false); alert('❌ Payment was cancelled.'); } }
-        };
-        
-        const rzp = new Razorpay(options);
-        rzp.on('payment.failed', function (response) {
-          alert(`❌ Payment Failed: ${response.error.description}`);
-          setLoading(false);
-        });
-
-        rzp.open();
-        setLoading(false);
+      const payload = {
+        amount: total,
+        currency: 'INR',
+        items: cart.map((item) => ({
+          mealId: item.id,
+          mealName: item.name,
+          mealThumb: item.image,
+          quantity: item.quantity || 1,
+          price: item.price,
+        })),
       };
-      
-      document.body.appendChild(script);
-      
+
+      const orderData = await createOrderWithRetry(payload, setStatusText);
+      await loadRazorpayScript();
+
+      const options = {
+        key: RAZORPAY_KEY,
+        amount: orderData.amount,
+        currency: orderData.currency,
+        name: 'MealMaster',
+        description: `Payment for ${cart.length} item(s)`,
+        order_id: orderData.id,
+        locale: 'en',
+        method: { upi: true, card: true, netbanking: true, wallet: true, paylater: true },
+        prefill: { name: 'John Doe', email: 'john@example.com', contact: '9999999999' },
+        theme: { color: '#ff3044' },
+
+        handler: async function (response) {
+          try {
+            setStatusText('Verifying payment...');
+            const verifyRes = await fetch(`${API_BASE_URL}/api/payments/verify`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                razorpayOrderId: response.razorpay_order_id,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+              }),
+            });
+
+            const data = await verifyRes.json();
+            if (data.success) {
+              onSuccess({
+                paymentId: response.razorpay_payment_id,
+                orderId: response.razorpay_order_id,
+                signature: response.razorpay_signature,
+                status: data.status,
+                amount: data.amount,
+                method: data.method,
+                timestamp: data.timestamp,
+              });
+            } else {
+              alert('❌ Payment verification failed: ' + (data.error || 'Unknown error'));
+              setLoading(false);
+              setStatusText('');
+            }
+          } catch {
+            alert('❌ Could not verify payment.');
+            setLoading(false);
+            setStatusText('');
+          }
+        },
+
+        modal: {
+          ondismiss: function () {
+            setLoading(false);
+            setStatusText('');
+            alert('❌ Payment was cancelled.');
+          },
+        },
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.on('payment.failed', function (response) {
+        alert(`❌ Payment Failed: ${response.error.description}`);
+        setLoading(false);
+        setStatusText('');
+      });
+
+      setStatusText('');
+      rzp.open();
+      setLoading(false);
     } catch (error) {
       alert('❌ Failed to initiate payment: ' + error.message);
       setLoading(false);
+      setStatusText('');
     }
   };
 
   return (
-    <Box sx={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0, 0, 0, 0.85)', backdropFilter: 'blur(8px)', zIndex: 9999, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px', animation: 'fadeIn 0.3s ease' }} onClick={onClose}>
-      <Box sx={{ backgroundColor: '#212529', maxWidth: '600px', width: '100%', maxHeight: '90vh', borderRadius: '16px', padding: '32px', boxShadow: '0 20px 60px rgba(0,0,0,0.8)', overflow: 'hidden', display: 'flex', flexDirection: 'column', position: 'relative', border: '1px solid rgba(255,255,255,0.1)' }} onClick={(e) => e.stopPropagation()}>
-        
+    <Box
+      sx={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0, 0, 0, 0.85)', backdropFilter: 'blur(8px)', zIndex: 9999, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px', animation: 'fadeIn 0.3s ease' }}
+      onClick={onClose}
+    >
+      <Box
+        sx={{ backgroundColor: '#212529', maxWidth: '600px', width: '100%', maxHeight: '90vh', borderRadius: '16px', padding: '32px', boxShadow: '0 20px 60px rgba(0,0,0,0.8)', overflow: 'hidden', display: 'flex', flexDirection: 'column', position: 'relative', border: '1px solid rgba(255,255,255,0.1)' }}
+        onClick={(e) => e.stopPropagation()}
+      >
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
           <Typography variant="h5" sx={{ color: 'white', fontWeight: 700 }}>Order Summary</Typography>
           <IconButton onClick={onClose} sx={{ color: 'white' }}><Close /></IconButton>
@@ -122,7 +200,12 @@ function Checkout({ open, cart, total, onClose, onSuccess }) {
               <ListItemAvatar sx={{ minWidth: '60px' }}>
                 <Avatar src={item.image} variant="rounded" sx={{ width: 56, height: 56, borderRadius: '8px' }} />
               </ListItemAvatar>
-              <ListItemText primary={item.name} secondary={`₹${item.price}`} primaryTypographyProps={{ color: 'white', fontWeight: 600, fontSize: '1rem' }} secondaryTypographyProps={{ color: 'white', fontWeight: 500, fontSize: '0.95rem' }} />
+              <ListItemText
+                primary={item.name}
+                secondary={`₹${item.price}`}
+                primaryTypographyProps={{ color: 'white', fontWeight: 600, fontSize: '1rem' }}
+                secondaryTypographyProps={{ color: 'white', fontWeight: 500, fontSize: '0.95rem' }}
+              />
             </ListItem>
           ))}
         </List>
@@ -135,10 +218,26 @@ function Checkout({ open, cart, total, onClose, onSuccess }) {
             <Typography variant="h6" sx={{ color: '#ff3044', fontWeight: 700 }}>₹{total}</Typography>
           </Box>
 
-          <Button variant="contained" fullWidth size="large" onClick={handlePayment} disabled={loading} sx={{ bgcolor: '#ff3044', '&:hover': { bgcolor: '#e02b3a' }, py: 1.5, fontSize: '1rem', fontWeight: 600, borderRadius: '10px', textTransform: 'none' }}>
-            {loading ? <CircularProgress size={24} sx={{ color: 'white' }} /> : <><i className="fas fa-lock me-2"></i> Pay Now</>}
+          <Button
+            variant="contained"
+            fullWidth
+            size="large"
+            onClick={handlePayment}
+            disabled={loading}
+            sx={{ bgcolor: '#ff3044', '&:hover': { bgcolor: '#e02b3a' }, py: 1.5, fontSize: '1rem', fontWeight: 600, borderRadius: '10px', textTransform: 'none' }}
+          >
+            {loading ? (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                <CircularProgress size={20} sx={{ color: 'white' }} />
+                <span>{statusText || 'Processing...'}</span>
+              </Box>
+            ) : (
+              <><i className="fas fa-lock me-2"></i> Pay Now</>
+            )}
           </Button>
-          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', textAlign: 'center', mt: 1 }}>Secured by Razorpay</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', textAlign: 'center', mt: 1 }}>
+            Secured by Razorpay
+          </Typography>
         </Box>
       </Box>
     </Box>
