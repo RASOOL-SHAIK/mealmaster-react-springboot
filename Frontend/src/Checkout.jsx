@@ -1,6 +1,16 @@
 import React, { useState } from 'react';
 import {
-  Box, Typography, IconButton, Divider, Button, List, ListItem, ListItemAvatar, Avatar, ListItemText, CircularProgress,
+  Box,
+  Typography,
+  IconButton,
+  Divider,
+  Button,
+  List,
+  ListItem,
+  ListItemAvatar,
+  Avatar,
+  ListItemText,
+  CircularProgress,
 } from '@mui/material';
 import { Close } from '@mui/icons-material';
 
@@ -9,6 +19,7 @@ const RAZORPAY_KEY = import.meta.env.VITE_RAZORPAY_KEY_ID;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// Loads Razorpay script once and reuses it on future clicks
 function loadRazorpayScript() {
   return new Promise((resolve, reject) => {
     if (window.Razorpay) return resolve(true);
@@ -18,7 +29,11 @@ function loadRazorpayScript() {
     );
     if (existing) {
       existing.addEventListener('load', () => resolve(true), { once: true });
-      existing.addEventListener('error', () => reject(new Error('Failed to load Razorpay SDK')), { once: true });
+      existing.addEventListener(
+        'error',
+        () => reject(new Error('Failed to load Razorpay SDK')),
+        { once: true }
+      );
       return;
     }
 
@@ -31,16 +46,15 @@ function loadRazorpayScript() {
   });
 }
 
-// Keeps trying for up to 65 seconds so a 40-50s Railway cold start NEVER shows an error
+// Retries for up to 75 seconds with a 12s per-request timeout so cold starts never hang or alert early
 async function createOrderWithWakeup(payload, onStatus) {
-  const MAX_WAIT_MS = 65000; // 65 seconds total budget
-  const RETRY_DELAY_MS = 4000; // wait 4 seconds between tries
+  const MAX_WAIT_MS = 75000;
+  const RETRY_DELAY_MS = 3000;
+  const FETCH_TIMEOUT_MS = 12000;
   const startTime = Date.now();
 
-  while (Date.now() - startTime < MAX_WAIT_MS) {
+  const updateMessage = () => {
     const elapsedSec = Math.floor((Date.now() - startTime) / 1000);
-
-    // Honest loading messages based on elapsed time
     if (elapsedSec >= 15) {
       onStatus(`Still waking up server (${elapsedSec}s)... almost ready!`);
     } else if (elapsedSec >= 4) {
@@ -48,16 +62,26 @@ async function createOrderWithWakeup(payload, onStatus) {
     } else {
       onStatus('Creating order...');
     }
+  };
+
+  while (Date.now() - startTime < MAX_WAIT_MS) {
+    updateMessage();
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
 
     try {
       const response = await fetch(`${API_BASE_URL}/api/payments/order`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
+        signal: controller.signal,
       });
+      clearTimeout(timer);
 
-      // Railway proxy returns 502/503/504 while Spring Boot is still booting -> keep waiting!
+      // Railway proxy returns 502/503/504 while Spring Boot is booting -> keep waiting
       if ([502, 503, 504].includes(response.status)) {
+        updateMessage();
         await sleep(RETRY_DELAY_MS);
         continue;
       }
@@ -74,22 +98,24 @@ async function createOrderWithWakeup(payload, onStatus) {
         throw new Error(parsed?.error || rawText || `Order creation failed (${response.status})`);
       }
 
-      return parsed; // Success!
+      return parsed;
     } catch (err) {
-      // Only treat real server errors (400/500 with a message) as fatal; retry on network/CORS/502 drops
-      const isRealAppError =
-        err.message &&
-        !err.message.includes('Failed to fetch') &&
-        !err.message.includes('NetworkError');
+      clearTimeout(timer);
+      const msg = err?.message || '';
+      const isRetryable =
+        err?.name === 'AbortError' ||
+        msg.includes('Failed to fetch') ||
+        msg.includes('NetworkError') ||
+        msg.includes('Load failed');
 
-      if (isRealAppError) throw err;
+      if (!isRetryable) throw err;
 
-      // Otherwise server is still waking up -> wait and try again
+      updateMessage();
       await sleep(RETRY_DELAY_MS);
     }
   }
 
-  throw new Error('Server took longer than 65 seconds to wake up. Please tap Pay Now again.');
+  throw new Error('Server took longer than 75 seconds to wake up. Please tap Pay Now again.');
 }
 
 function Checkout({ open, cart, total, onClose, onSuccess }) {
@@ -99,7 +125,7 @@ function Checkout({ open, cart, total, onClose, onSuccess }) {
   if (!open) return null;
 
   const handlePayment = async () => {
-    if (loading) return; // Disable lock against double clicks
+    if (loading) return;
     setLoading(true);
     setStatusText('Creating order...');
 
@@ -158,7 +184,8 @@ function Checkout({ open, cart, total, onClose, onSuccess }) {
             } else {
               alert('❌ Payment verification failed: ' + (data.error || 'Unknown error'));
             }
-          } catch {
+          } catch (err) {
+            console.error('Payment verification error:', err);
             alert('❌ Could not verify payment.');
           } finally {
             setLoading(false);
@@ -186,6 +213,7 @@ function Checkout({ open, cart, total, onClose, onSuccess }) {
       rzp.open();
       setLoading(false);
     } catch (error) {
+      console.error('Payment initiation error:', error);
       alert('❌ ' + error.message);
       setLoading(false);
       setStatusText('');
@@ -194,16 +222,47 @@ function Checkout({ open, cart, total, onClose, onSuccess }) {
 
   return (
     <Box
-      sx={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0, 0, 0, 0.85)', backdropFilter: 'blur(8px)', zIndex: 9999, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px', animation: 'fadeIn 0.3s ease' }}
+      sx={{
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        backgroundColor: 'rgba(0, 0, 0, 0.85)',
+        backdropFilter: 'blur(8px)',
+        zIndex: 9999,
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: '20px',
+        animation: 'fadeIn 0.3s ease',
+      }}
       onClick={onClose}
     >
       <Box
-        sx={{ backgroundColor: '#212529', maxWidth: '600px', width: '100%', maxHeight: '90vh', borderRadius: '16px', padding: '32px', boxShadow: '0 20px 60px rgba(0,0,0,0.8)', overflow: 'hidden', display: 'flex', flexDirection: 'column', position: 'relative', border: '1px solid rgba(255,255,255,0.1)' }}
+        sx={{
+          backgroundColor: '#212529',
+          maxWidth: '600px',
+          width: '100%',
+          maxHeight: '90vh',
+          borderRadius: '16px',
+          padding: '32px',
+          boxShadow: '0 20px 60px rgba(0,0,0,0.8)',
+          overflow: 'hidden',
+          display: 'flex',
+          flexDirection: 'column',
+          position: 'relative',
+          border: '1px solid rgba(255,255,255,0.1)',
+        }}
         onClick={(e) => e.stopPropagation()}
       >
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-          <Typography variant="h5" sx={{ color: 'white', fontWeight: 700 }}>Order Summary</Typography>
-          <IconButton onClick={onClose} sx={{ color: 'white' }}><Close /></IconButton>
+          <Typography variant="h5" sx={{ color: 'white', fontWeight: 700 }}>
+            Order Summary
+          </Typography>
+          <IconButton onClick={onClose} sx={{ color: 'white' }}>
+            <Close />
+          </IconButton>
         </Box>
 
         <Divider sx={{ borderColor: 'rgba(255,255,255,0.1)' }} />
@@ -228,8 +287,12 @@ function Checkout({ open, cart, total, onClose, onSuccess }) {
 
         <Box sx={{ mt: 3 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 3 }}>
-            <Typography variant="h6" sx={{ color: 'white', fontWeight: 600 }}>Total Amount</Typography>
-            <Typography variant="h6" sx={{ color: '#ff3044', fontWeight: 700 }}>₹{total}</Typography>
+            <Typography variant="h6" sx={{ color: 'white', fontWeight: 600 }}>
+              Total Amount
+            </Typography>
+            <Typography variant="h6" sx={{ color: '#ff3044', fontWeight: 700 }}>
+              ₹{total}
+            </Typography>
           </Box>
 
           <Button
@@ -238,7 +301,15 @@ function Checkout({ open, cart, total, onClose, onSuccess }) {
             size="large"
             onClick={handlePayment}
             disabled={loading}
-            sx={{ bgcolor: '#ff3044', '&:hover': { bgcolor: '#e02b3a' }, py: 1.5, fontSize: '1rem', fontWeight: 600, borderRadius: '10px', textTransform: 'none' }}
+            sx={{
+              bgcolor: '#ff3044',
+              '&:hover': { bgcolor: '#e02b3a' },
+              py: 1.5,
+              fontSize: '1rem',
+              fontWeight: 600,
+              borderRadius: '10px',
+              textTransform: 'none',
+            }}
           >
             {loading ? (
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
@@ -246,7 +317,9 @@ function Checkout({ open, cart, total, onClose, onSuccess }) {
                 <span>{statusText || 'Processing...'}</span>
               </Box>
             ) : (
-              <><i className="fas fa-lock me-2"></i> Pay Now</>
+              <>
+                <i className="fas fa-lock me-2"></i> Pay Now
+              </>
             )}
           </Button>
           <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', textAlign: 'center', mt: 1 }}>
