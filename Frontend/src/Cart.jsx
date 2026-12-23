@@ -11,7 +11,9 @@ async function createOrderWithWakeup(payload, onStatus, shouldCancel) {
   const FETCH_TIMEOUT_MS = 12000;
   const startTime = Date.now();
 
-  const updateMessage = () => {
+  //  Real 1-second ticker so the 6s / 15s / 30s messages render on time
+  const ticker = setInterval(() => {
+    if (shouldCancel()) return;
     const elapsedSec = Math.floor((Date.now() - startTime) / 1000);
     if (elapsedSec >= 15) {
       onStatus(`Still waking up server (${elapsedSec}s)... almost ready!`);
@@ -20,51 +22,54 @@ async function createOrderWithWakeup(payload, onStatus, shouldCancel) {
     } else {
       onStatus('Creating order...');
     }
-  };
+  }, 1000);
 
-  while (Date.now() - startTime < MAX_WAIT_MS) {
-    if (shouldCancel()) throw new Error('CANCELLED');
-    updateMessage();
+  try {
+    while (Date.now() - startTime < MAX_WAIT_MS) {
+      if (shouldCancel()) throw new Error('CANCELLED');
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
 
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/payments/order`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/payments/order`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
 
-      if ([502, 503, 504].includes(response.status)) {
+        if ([502, 503, 504].includes(response.status)) {
+          await sleep(RETRY_DELAY_MS);
+          continue;
+        }
+
+        const rawText = await response.text();
+        let parsed = null;
+        try { parsed = rawText ? JSON.parse(rawText) : null; } catch { parsed = null; }
+
+        if (!response.ok) {
+          throw new Error(parsed?.error || rawText || `Order creation failed (${response.status})`);
+        }
+        return parsed;
+      } catch (err) {
+        clearTimeout(timer);
+        if (err?.message === 'CANCELLED') throw err;
+        const msg = err?.message || '';
+        const isRetryable =
+          err?.name === 'AbortError' ||
+          msg.includes('Failed to fetch') ||
+          msg.includes('NetworkError') ||
+          msg.includes('Load failed');
+        if (!isRetryable) throw err;
         await sleep(RETRY_DELAY_MS);
-        continue;
       }
-
-      const rawText = await response.text();
-      let parsed = null;
-      try { parsed = rawText ? JSON.parse(rawText) : null; } catch { parsed = null; }
-
-      if (!response.ok) {
-        throw new Error(parsed?.error || rawText || `Order creation failed (${response.status})`);
-      }
-      return parsed;
-    } catch (err) {
-      clearTimeout(timer);
-      if (err?.message === 'CANCELLED') throw err;
-      const msg = err?.message || '';
-      const isRetryable =
-        err?.name === 'AbortError' ||
-        msg.includes('Failed to fetch') ||
-        msg.includes('NetworkError') ||
-        msg.includes('Load failed');
-      if (!isRetryable) throw err;
-      await sleep(RETRY_DELAY_MS);
     }
+    throw new Error('Server took longer than 75 seconds to wake up. Please tap again.');
+  } finally {
+    clearInterval(ticker);
   }
-  throw new Error('Server took longer than 75 seconds to wake up. Please tap again.');
 }
 
 function Cart({ open, cart, total, onClose, removeFromCart, onPaymentSuccess }) {
@@ -198,8 +203,14 @@ function Cart({ open, cart, total, onClose, removeFromCart, onPaymentSuccess }) 
   };
 
   return (
-    <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0, 0, 0, 0.85)', backdropFilter: 'blur(8px)', zIndex: 9999, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px' }} onClick={() => { clearState(); onClose(); }}>
-      <div style={{ backgroundColor: '#212529', maxWidth: '600px', width: '100%', maxHeight: '90vh', borderRadius: '16px', padding: '32px', boxShadow: '0 20px 60px rgba(0,0,0,0.8)', display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
+    <div
+      style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0, 0, 0, 0.85)', backdropFilter: 'blur(8px)', zIndex: 9999, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px' }}
+      onClick={() => { clearState(); onClose(); }}
+    >
+      <div
+        style={{ backgroundColor: '#212529', maxWidth: '600px', width: '100%', maxHeight: '90vh', borderRadius: '16px', padding: '32px', boxShadow: '0 20px 60px rgba(0,0,0,0.8)', display: 'flex', flexDirection: 'column' }}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
           <h2 style={{ color: 'white', margin: 0, fontSize: '1.5rem', fontWeight: 700 }}>🛒 Your Cart</h2>
           <button onClick={() => { clearState(); onClose(); }} style={{ background: 'none', border: 'none', color: 'white', fontSize: '1.5rem', cursor: 'pointer' }}>✕</button>
@@ -231,7 +242,11 @@ function Cart({ open, cart, total, onClose, removeFromCart, onPaymentSuccess }) 
                 <span style={{ color: 'white', fontSize: '1.25rem', fontWeight: 600 }}>Total:</span>
                 <span style={{ color: 'white', fontSize: '1.25rem', fontWeight: 700 }}>₹{total}</span>
               </div>
-              <button onClick={handlePayment} disabled={loading || cart.length === 0} style={{ width: '100%', padding: '14px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '10px', fontSize: '1rem', fontWeight: 600, cursor: loading || cart.length === 0 ? 'default' : 'pointer', opacity: loading || cart.length === 0 ? 0.6 : 1 }}>
+              <button
+                onClick={handlePayment}
+                disabled={loading || cart.length === 0}
+                style={{ width: '100%', padding: '14px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '10px', fontSize: '1rem', fontWeight: 600, cursor: loading || cart.length === 0 ? 'default' : 'pointer', opacity: loading || cart.length === 0 ? 0.6 : 1 }}
+              >
                 {loading ? `⏳ ${statusText || 'Processing...'}` : '🔒 Proceed to Checkout'}
               </button>
             </div>

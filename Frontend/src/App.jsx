@@ -28,6 +28,20 @@ function App() {
   const [lastSearch, setLastSearch] = useState('');
   const [notification, setNotification] = useState(null);
 
+  // PRE-WARM RAILWAY BACKEND + MYSQL ON PAGE MOUNT
+  // Fires a silent GET so the server wakes up while the user is still browsing.
+  useEffect(() => {
+    const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
+    if (!API_BASE_URL) return;
+
+    fetch(`${API_BASE_URL}/api/payments/health`, {
+      method: 'GET',
+      cache: 'no-store',
+    }).catch(() => {
+      // Ignore errors — this is purely a background wake-up ping.
+    });
+  }, []);
+
   useEffect(() => {
     const savedCart = localStorage.getItem('cartItems');
     const savedWishlist = localStorage.getItem('wishlistItems');
