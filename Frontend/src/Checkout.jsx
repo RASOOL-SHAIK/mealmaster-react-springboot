@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  Box, Typography, IconButton, Divider, Button, List, ListItem, ListItemAvatar, Avatar, CircularProgress,
+  Box, Typography, IconButton, Divider, Button, List, ListItem, ListItemAvatar, Avatar, ListItemText, CircularProgress,
 } from '@mui/material';
 import { Close } from '@mui/icons-material';
 
@@ -11,10 +11,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function loadRazorpayScript() {
   return new Promise((resolve, reject) => {
-    if (window.Razorpay) {
-      resolve(true);
-      return;
-    }
+    if (window.Razorpay) return resolve(true);
 
     const existing = document.querySelector(
       'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
@@ -34,21 +31,34 @@ function loadRazorpayScript() {
   });
 }
 
-async function createOrderWithRetry(payload, onStatus, maxAttempts = 3) {
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      if (attempt > 1) {
-        onStatus(`Waking up server... retry ${attempt}/${maxAttempts}`);
-      }
+// Keeps trying for up to 65 seconds so a 40-50s Railway cold start NEVER shows an error
+async function createOrderWithWakeup(payload, onStatus) {
+  const MAX_WAIT_MS = 65000; // 65 seconds total budget
+  const RETRY_DELAY_MS = 4000; // wait 4 seconds between tries
+  const startTime = Date.now();
 
+  while (Date.now() - startTime < MAX_WAIT_MS) {
+    const elapsedSec = Math.floor((Date.now() - startTime) / 1000);
+
+    // Honest loading messages based on elapsed time
+    if (elapsedSec >= 15) {
+      onStatus(`Still waking up server (${elapsedSec}s)... almost ready!`);
+    } else if (elapsedSec >= 4) {
+      onStatus(`Server is waking up (${elapsedSec}s)... takes ~40–50s on first load`);
+    } else {
+      onStatus('Creating order...');
+    }
+
+    try {
       const response = await fetch(`${API_BASE_URL}/api/payments/order`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
 
-      if ([502, 503, 504].includes(response.status) && attempt < maxAttempts) {
-        await sleep(5000);
+      // Railway proxy returns 502/503/504 while Spring Boot is still booting -> keep waiting!
+      if ([502, 503, 504].includes(response.status)) {
+        await sleep(RETRY_DELAY_MS);
         continue;
       }
 
@@ -64,17 +74,22 @@ async function createOrderWithRetry(payload, onStatus, maxAttempts = 3) {
         throw new Error(parsed?.error || rawText || `Order creation failed (${response.status})`);
       }
 
-      return parsed;
+      return parsed; // Success!
     } catch (err) {
-      if (attempt === maxAttempts) {
-        throw new Error(
-          'Backend is still starting up (cold start). Please wait a few seconds and try again.'
-        );
-      }
-      onStatus(`Server starting... retrying in 5s (${attempt}/${maxAttempts})`);
-      await sleep(5000);
+      // Only treat real server errors (400/500 with a message) as fatal; retry on network/CORS/502 drops
+      const isRealAppError =
+        err.message &&
+        !err.message.includes('Failed to fetch') &&
+        !err.message.includes('NetworkError');
+
+      if (isRealAppError) throw err;
+
+      // Otherwise server is still waking up -> wait and try again
+      await sleep(RETRY_DELAY_MS);
     }
   }
+
+  throw new Error('Server took longer than 65 seconds to wake up. Please tap Pay Now again.');
 }
 
 function Checkout({ open, cart, total, onClose, onSuccess }) {
@@ -84,7 +99,7 @@ function Checkout({ open, cart, total, onClose, onSuccess }) {
   if (!open) return null;
 
   const handlePayment = async () => {
-    if (loading) return;
+    if (loading) return; // Disable lock against double clicks
     setLoading(true);
     setStatusText('Creating order...');
 
@@ -101,7 +116,7 @@ function Checkout({ open, cart, total, onClose, onSuccess }) {
         })),
       };
 
-      const orderData = await createOrderWithRetry(payload, setStatusText);
+      const orderData = await createOrderWithWakeup(payload, setStatusText);
       await loadRazorpayScript();
 
       const options = {
@@ -142,11 +157,10 @@ function Checkout({ open, cart, total, onClose, onSuccess }) {
               });
             } else {
               alert('❌ Payment verification failed: ' + (data.error || 'Unknown error'));
-              setLoading(false);
-              setStatusText('');
             }
           } catch {
             alert('❌ Could not verify payment.');
+          } finally {
             setLoading(false);
             setStatusText('');
           }
@@ -172,7 +186,7 @@ function Checkout({ open, cart, total, onClose, onSuccess }) {
       rzp.open();
       setLoading(false);
     } catch (error) {
-      alert('❌ Failed to initiate payment: ' + error.message);
+      alert('❌ ' + error.message);
       setLoading(false);
       setStatusText('');
     }
